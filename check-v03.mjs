@@ -189,7 +189,7 @@ assert(!out1.tools.some((t) => t.name === 'memory_room_admin'), 'builtin on-dema
 const discRes = await callHttp('GET', '/plugin-gateway/api/discovery');
 assert.equal(discRes.status, 200);
 const disc = discRes.json;
-assert.equal(disc.version, '0.3.2', 'version dynamically read from package.json');
+assert.equal(disc.version, '0.3.3', 'version dynamically read from package.json');
 assert.equal(disc.publicOwnerApiStatus, 'unverified-no-public-api', 'honest owner API status');
 assert.equal(disc.runningFibers.length, 3, 'runningFibers separated');
 assert.equal(disc.installedPackages.length, 5, 'installedPackages includes deps + bundle-only');

@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-gateway",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "type": "module",
   "license": "MIT",
   "description": "Lightweight unified plugin gateway for DSH enabling on-demand tool inspection, execution, and read-only plugin discovery with manual opt-in management.",

@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.3] - 2026-12-27
+
+### Fixed
+
+- The update check now survives GitHub's anonymous API rate limit: when `releases/latest` on `api.github.com` answers 403, it falls back to the web `releases/latest` redirect and reads the tag from `Location`. Both paths share the 6-hour cache and `?force=1`.
+
 ## [0.3.2] - 2026-12-27
 
 ### Added

@@ -96,6 +96,35 @@ const bad = await checkUpdate({ current: '0.3.2', fetchImpl: okFetch({}), now: (
 assert.equal(bad.status, 'error');
 assert.match(bad.error, /tag_name/);
 
+// --- API rate-limited (403) → falls back to the web /releases/latest redirect ---
+resetUpdateCache();
+let sawWeb = false;
+const fallbackFetch = async (url, init) => {
+  if (String(url).includes('api.github.com')) return { ok: false, status: 403, async json() { return { message: 'API rate limit exceeded' }; } };
+  sawWeb = true;
+  assert.equal(init.redirect, 'manual');
+  return {
+    ok: false,
+    status: 302,
+    headers: { get: (k) => (k.toLowerCase() === 'location' ? 'https://github.com/W-H0o0/dsh-plugin-gateway/releases/tag/v9.9.9' : null) },
+    async json() { return {}; },
+  };
+};
+const fb = await checkUpdate({ current: '0.3.2', fetchImpl: fallbackFetch, now: () => now });
+assert.equal(sawWeb, true, 'web fallback requested after API 403');
+assert.equal(fb.status, 'update-available');
+assert.equal(fb.latest, '9.9.9');
+assert.equal(fb.url, 'https://github.com/W-H0o0/dsh-plugin-gateway/releases/tag/v9.9.9');
+
+// both paths failing → error carries the API error
+resetUpdateCache();
+const bothFail = async (url) => (String(url).includes('api.github.com')
+  ? { ok: false, status: 403, async json() { return {}; } }
+  : { ok: false, status: 500, headers: { get: () => null }, async json() { return {}; } });
+const bf = await checkUpdate({ current: '0.3.2', fetchImpl: bothFail, now: () => now });
+assert.equal(bf.status, 'error');
+assert.match(bf.error, /HTTP 403/);
+
 // --- opt-out env disables any network call ---
 resetUpdateCache();
 process.env.DSH_PLUGIN_GATEWAY_NO_UPDATE_CHECK = '1';

@@ -4,7 +4,7 @@
 
 面向 **DeepSeek Harness（DSH）** 的轻量级统一插件网关——将体量庞大的插件工具 Schema 改为**按需展开**，通过宿主正规工具执行管道调用，并提供**只读自动盘点 + 手动确认纳管**能力，在不破坏前缀缓存的前提下给上下文瘦身。
 
-![version](https://img.shields.io/badge/version-0.3.2-blue)
+![version](https://img.shields.io/badge/version-0.3.3-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![node](https://img.shields.io/badge/node-%3E%3D20-339933)
 ![dsh](https://img.shields.io/badge/DSH-web%20profile-7c3aed)
@@ -18,6 +18,10 @@
 - **硬保护红线**：核心工具（`pwsh`、`ops_bash`、`read`/`write`/`edit`/`glob`/`grep`、`memory_search`/`memory_write`、`send_meme`、`schedule_*` 等）、网关自身（`plugin_inspect`/`plugin_call`）以及 `mcp__*` 均受硬保护，不可误收。
 - **故障安全兜底**：状态文件损坏或无法解析时自动强制 `enabled: false`（直通还原）并显示 `loadError`。
 - **零运行时依赖**：纯原生 ESM，无需 `npm install`，无需构建步骤。
+
+## v0.3.3 更新
+
+- **GitHub API 限流时也能查到新版**：`api.github.com/.../releases/latest` 返回 403（匿名配额用尽）时，自动回退到网页 `https://github.com/W-H0o0/dsh-plugin-gateway/releases/latest`，读 `302 Location` 里的 tag（`.../releases/tag/vX.Y.Z`）得出最新版本号；两条路径共用 6 小时缓存与 `?force=1`。
 
 ## v0.3.2 更新
 
@@ -82,7 +86,7 @@ node install.mjs --fix-bom             # 仅修复 profile package.json 的 UTF-
 1. 将插件目录放到例如 `<DSH_HOME>/plugins/dsh-plugin-gateway`；
 2. 在 `dependencies` 加入 `"dsh-plugin-gateway": "link:<使用正斜杠的绝对路径>"`，并在 `dsh.profile.bundles` 末尾追加 `"dsh-plugin-gateway"`；
 3. 在 `~/.dsh/profiles/desktop/node_modules/dsh-plugin-gateway` 创建指向插件目录的目录联接（Windows junction / macOS & Linux symlink）；
-4. 重启 DSH，左侧栏出现 **插件网关**，且 `GET http://127.0.0.1:<gui-port>/plugin-gateway/api/state` 返回 `version: "0.3.2"` 即成功。
+4. 重启 DSH，左侧栏出现 **插件网关**，且 `GET http://127.0.0.1:<gui-port>/plugin-gateway/api/state` 返回 `version: "0.3.3"` 即成功。
 
 > **Windows 常见启动报错排障：`Unexpected token '\uFEFF'`**
 > 原因是在 Windows 上使用 **PowerShell 5.1 的 `Set-Content -Encoding UTF8` / `Out-File -Encoding UTF8`** 或旧版自带记事本编辑 `package.json`，被强行写入了 **UTF-8 BOM 头（`\uFEFF`）**，导致 Node.js `JSON.parse()` 崩溃。
