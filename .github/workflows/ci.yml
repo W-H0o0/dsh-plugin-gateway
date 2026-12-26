@@ -1,0 +1,63 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [20, 22, 24]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Verify no UTF-8 BOM in JSON/YAML/JS files
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            function scan(d) {
+              for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+                if (e.name === ".git" || e.name === "node_modules") continue;
+                const p = path.join(d, e.name);
+                if (e.isDirectory()) scan(p);
+                else if (/\.(json|yml|yaml|js|mjs)$/i.test(e.name)) {
+                  const b = fs.readFileSync(p);
+                  if (b.length >= 3 && b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf) {
+                    console.error("UTF-8 BOM detected:", p);
+                    process.exit(1);
+                  }
+                }
+              }
+            }
+            scan(".");
+            console.log("No UTF-8 BOM detected.");
+          '
+
+      - name: Syntax check
+        run: |
+          node --check index.js
+          node --check client.js
+          node --check install.mjs
+          node --check lib/config.js
+          node --check lib/registry.js
+          node --check lib/schema.js
+          node --check lib/discovery.js
+
+      - name: Run checks
+        run: |
+          node check-gateway.mjs
+          node check-v03.mjs
+          node check-portable.mjs

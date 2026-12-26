@@ -1,0 +1,62 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.3.0] - 2026-12-26
+
+### Added
+
+- Read-only discovery with three separate collections: running fibers, installed packages, downloadable market catalog.
+- `GET /plugin-gateway/api/discovery` and manual-refresh endpoints `POST /plugin-gateway/api/discovery/refresh` and `POST /plugin-gateway/api/discovery/market-refresh`.
+- Honest tool ownership attribution with evidence fields; `publicOwnerApiStatus: "unverified-no-public-api"`.
+- Explicit owner opt-in management: `POST /plugin-gateway/api/manage` and `POST /plugin-gateway/api/unmanage`, stored in `managedCustom`.
+- Sidebar panel with four tabs: Running Plugins, Installed Packages, Downloadable Catalog (read-only), Tool Attribution Evidence.
+- `check-v03.mjs` (10 scenarios) and `check-portable.mjs` (foreign plugin set portability).
+- Unknown read/write direction stays `unknown` and is surfaced in telemetry.
+
+### Changed
+
+- Unmanaged plugins now pass through untouched by default; newly discovered plugins are never auto-managed.
+- Protected tools are rejected at manage time and at execution time.
+- README rewritten with installation and portability instructions.
+
+## [0.2.0] - 2026-12-26
+
+### Added
+
+- Per-plugin live counters separated into declared / registered / visible / removed, with read/write/unknown breakdown.
+- `loadState` per plugin (`loaded` / `not-loaded` / `unobserved`); unloaded plugins are excluded from savings.
+- Real `schemaBytes` per registered tool and Top-12 largest tool definitions in `lastAssemble.topTools`.
+- Scope recorded with each assembly sample; `version` read from `package.json`.
+
+### Changed
+
+- State file is validated and sanitized on load: a corrupt or unparseable file forces `enabled: false` with `loadError`; a missing file keeps first-run defaults.
+- `savedBytes` is reported as measured, `savedEstTokens` as estimate.
+
+### Fixed
+
+- `plugin_call` no longer registers with an `anyOf` output schema (not supported by `assertSupportedJsonSchema`); uses `oneOf` instead.
+- Web routes attach through `ctx.get?.('webServer')` so cordis does not throw on an uninjected property.
+
+## [0.1.1] - 2026-12-26
+
+### Fixed
+
+- Tool definitions use the native `output { schema, render }` contract.
+- Observation moved to the correct layer in `llm/stream`.
+- `ctx.tools.execute` `parent` argument is only forwarded when `exec.parent !== undefined`.
+- Disabled gateway no longer records native observations as raw/native.
+
+## [0.1.0] - 2026-12-26
+
+### Added
+
+- Initial unified plugin gateway: on-demand schema exposure via `system-prompt/assemble` waterfall hook.
+- Fixed gateway tools `plugin_inspect` and `plugin_call` with live schema version checks.
+- Protected-tool list (core tools, MCP tools, schedule tools, gateway tools).
+- State file, presets, plugin modes (`always` / `on-demand` / `off`), baseline telemetry.
+- Web API routes and sidebar panel skeleton.

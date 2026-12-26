@@ -1,0 +1,15 @@
+# Logs and local dumps
+*.log
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Packed artifacts
+*.zip
+*.tgz
+
+# Test scratch
+.pgw-*/

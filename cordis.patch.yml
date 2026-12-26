@@ -1,0 +1,3 @@
+- insert:
+    - id: plugin-gateway
+      name: dsh-plugin-gateway
