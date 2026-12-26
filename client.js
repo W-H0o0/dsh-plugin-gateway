@@ -341,8 +341,13 @@ window.__ModuleLoader__.load({
       const [err, setErr] = useState("");
       const [discovery, setDiscovery] = useState(null);
       const [discoveryError, setDiscoveryError] = useState("");
+      const [updateInfo, setUpdateInfo] = useState(null);
 
       const refresh = useCallback(async () => {
+        const update = apiJson("/update").then(
+          (u) => setUpdateInfo(u),
+          () => setUpdateInfo(null)
+        );
         const inventory = apiJson("/discovery").then(
           (d) => {
             setDiscoveryError("");
@@ -361,7 +366,7 @@ window.__ModuleLoader__.load({
         } catch (e) {
           setErr(String(e && e.message ? e.message : e));
         }
-        await inventory;
+        await Promise.all([inventory, update]);
       }, []);
 
       useEffect(() => {
@@ -426,6 +431,20 @@ window.__ModuleLoader__.load({
                 "div",
                 { className: "dsh-gw-card", style: { borderColor: "#b45309", color: "#fde68a" } },
                 "状态文件读取失败，已按未启用处理: " + state.loadError
+              )
+            : null,
+          updateInfo && updateInfo.status === "update-available"
+            ? h(
+                "div",
+                { className: "dsh-gw-card", style: { borderColor: "#2563eb", color: "#bfdbfe" } },
+                "有新版本 v" + updateInfo.latest + "（当前 v" + (updateInfo.current || "") + "）",
+                updateInfo.url
+                  ? h(
+                      "a",
+                      { href: updateInfo.url, target: "_blank", rel: "noreferrer", style: { marginLeft: 8, color: "#93c5fd" } },
+                      "查看更新"
+                    )
+                  : null
               )
             : null,
           h(

@@ -4,7 +4,7 @@ English | [简体中文](./README.zh-CN.md)
 
 Lightweight unified plugin gateway for **DeepSeek Harness (DSH)** — expose big plugin tool schemas on demand, call them through the host tool pipeline, and discover installed / running plugins read-only.
 
-![version](https://img.shields.io/badge/version-0.3.1-blue)
+![version](https://img.shields.io/badge/version-0.3.2-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![node](https://img.shields.io/badge/node-%3E%3D20-339933)
 ![dsh](https://img.shields.io/badge/DSH-web%20profile-7c3aed)
@@ -12,6 +12,7 @@ Lightweight unified plugin gateway for **DeepSeek Harness (DSH)** — expose big
 ## Table of Contents
 
 - [Highlights](#highlights)
+- [What's New in v0.3.2](#whats-new-in-v032)
 - [What's New in v0.3.1](#whats-new-in-v031)
 - [Discovery and Management](#discovery-and-management)
 - [Architecture & Guardrails](#architecture--guardrails)
@@ -37,6 +38,12 @@ Lightweight unified plugin gateway for **DeepSeek Harness (DSH)** — expose big
 - **Hard protection**: core / gateway / MCP / schedule tools can never be managed away.
 - **Fail-safe state**: a corrupt or unparseable state file forces the gateway `enabled: false` with `loadError` instead of silently enabling.
 - **Zero runtime dependencies**: plain ESM, no `node_modules`, no build step.
+
+## What's New in v0.3.2
+
+- **Update notice in the panel**: on load, the panel calls `GET /plugin-gateway/api/update`, which compares the installed version with the latest GitHub Release (`releases/latest`) and shows a "有新版本 vX (current vY)" banner with a link when one is available. Results are cached for 6 hours; `?force=1` bypasses the cache.
+- Read-only check; it never downloads or installs. Set `DSH_PLUGIN_GATEWAY_NO_UPDATE_CHECK=1` to turn the network check off completely.
+- 4-second timeout; failures return `status: "error"` and the panel stays silent.
 
 ## What's New in v0.3.1
 
@@ -80,6 +87,7 @@ When present, `Content-Type` must specify `application/json` or the gateway retu
 GET  /plugin-gateway/api/state
 GET  /plugin-gateway/api/baseline
 GET  /plugin-gateway/api/discovery
+GET  /plugin-gateway/api/update[?force=1]
 POST /plugin-gateway/api/discovery/refresh        { includeMarket?, q?, limit? }
 POST /plugin-gateway/api/discovery/market-refresh { q?, limit? }
 POST /plugin-gateway/api/manage                   { plugin, tools, readOnlyTools?, writeTools?, mode?, summary?, evidence? }
@@ -135,7 +143,7 @@ If you edit `~/.dsh/profiles/desktop/package.json` manually:
 1. Copy this folder into e.g. `<DSH_HOME>/plugins/dsh-plugin-gateway`.
 2. Add `"dsh-plugin-gateway": "link:<absolute path with forward slashes>"` under `dependencies`, and append `"dsh-plugin-gateway"` to `dsh.profile.bundles`.
 3. Create a directory junction/symlink at `~/.dsh/profiles/desktop/node_modules/dsh-plugin-gateway` pointing to the plugin folder.
-4. Restart DSH and verify `GET http://127.0.0.1:<gui-port>/plugin-gateway/api/state` returns `version: "0.3.1"` and the sidebar shows **插件网关**.
+4. Restart DSH and verify `GET http://127.0.0.1:<gui-port>/plugin-gateway/api/state` returns `version: "0.3.2"` and the sidebar shows **插件网关**.
 
 > **Windows warning (`Unexpected token '\uFEFF'`)**: Windows PowerShell 5.1 `Set-Content -Encoding UTF8` / `Out-File -Encoding UTF8` and legacy Notepad can add a UTF-8 BOM that breaks `JSON.parse()` on DSH boot. If DSH fails to start with that error, run `node install.mjs --fix-bom` or fix it in PowerShell:
 > ```powershell

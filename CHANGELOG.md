@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.2] - 2026-12-27
+
+### Added
+
+- Update notice: `GET /plugin-gateway/api/update` compares the installed version with the latest GitHub release (`releases/latest`) and the panel shows a "有新版本 vX" banner with a link when one is available. Results are cached for 6 hours; `?force=1` bypasses the cache.
+- The check is read-only (never downloads or installs). Set `DSH_PLUGIN_GATEWAY_NO_UPDATE_CHECK=1` to disable it.
+- `check-v032.mjs` covers version comparison, cache/TTL/force, network failures, the opt-out switch, and the `/update` route.
+
+### Changed
+
+- `npm test` and CI now also run `check-v032.mjs`.
+
 ## [0.3.1] - 2026-12-26
 
 ### Changed

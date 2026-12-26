@@ -29,6 +29,7 @@ import {
   buildUnmanagedCandidates,
   classifyReadOnly,
 } from './lib/discovery.js';
+import { checkUpdate } from './lib/update.js';
 
 export const name = 'dsh-plugin-gateway';
 export const inject = ['tools', 'systemPrompt'];
@@ -677,6 +678,11 @@ export function apply(ctx) {
       }
       if (req.method === 'GET' && urlPath.endsWith('/discovery')) {
         sendJson(res, 200, getDiscovery());
+        return;
+      }
+      if (req.method === 'GET' && urlPath.endsWith('/update')) {
+        const force = /[?&]force=1(?:&|$)/.test(String(req.url || ''));
+        sendJson(res, 200, await checkUpdate({ current: version(), force }));
         return;
       }
       if (req.method === 'POST' && !guardWriteRequest(req, res)) return;

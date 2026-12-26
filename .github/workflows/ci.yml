@@ -55,10 +55,12 @@ jobs:
           node --check lib/registry.js
           node --check lib/schema.js
           node --check lib/discovery.js
+          node --check lib/update.js
           node --check check-gateway.mjs
           node --check check-v03.mjs
           node --check check-portable.mjs
           node --check check-v031.mjs
+          node --check check-v032.mjs
 
       - name: Run checks
         run: |
@@ -66,3 +68,4 @@ jobs:
           node check-v03.mjs
           node check-portable.mjs
           node check-v031.mjs
+          node check-v032.mjs
