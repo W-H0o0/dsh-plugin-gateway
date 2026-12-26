@@ -4,7 +4,7 @@ English | [简体中文](./README.zh-CN.md)
 
 Lightweight unified plugin gateway for **DeepSeek Harness (DSH)** — expose big plugin tool schemas on demand, call them through the host tool pipeline, and discover installed / running plugins read-only.
 
-![version](https://img.shields.io/badge/version-0.3.0-blue)
+![version](https://img.shields.io/badge/version-0.3.1-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![node](https://img.shields.io/badge/node-%3E%3D20-339933)
 ![dsh](https://img.shields.io/badge/DSH-web%20profile-7c3aed)
@@ -12,18 +12,20 @@ Lightweight unified plugin gateway for **DeepSeek Harness (DSH)** — expose big
 ## Table of Contents
 
 - [Highlights](#highlights)
-- [What's New in v0.3.0](#whats-new-in-v030)
+- [What's New in v0.3.1](#whats-new-in-v031)
+- [Discovery and Management](#discovery-and-management)
 - [Architecture & Guardrails](#architecture--guardrails)
+- [HTTP API](#http-api)
 - [Install on Another DSH](#install-on-another-dsh)
 - [Quick Start](#quick-start)
 - [Panel](#panel)
-- [HTTP API](#http-api)
 - [Configuration](#configuration)
 - [Other Plugin Sets (Portability)](#other-plugin-sets-portability)
 - [Honest Accounting](#honest-accounting)
 - [Development & Testing](#development--testing)
 - [Known Limitations](#known-limitations)
 - [Contributing](#contributing)
+- [Security](#security)
 - [License](#license)
 
 ## Highlights
@@ -36,7 +38,14 @@ Lightweight unified plugin gateway for **DeepSeek Harness (DSH)** — expose big
 - **Fail-safe state**: a corrupt or unparseable state file forces the gateway `enabled: false` with `loadError` instead of silently enabling.
 - **Zero runtime dependencies**: plain ESM, no `node_modules`, no build step.
 
-## What's New in v0.3.0
+## What's New in v0.3.1
+
+- **Smaller state files**: `GET /plugin-gateway/api/discovery` serves the latest `toolInventory` and its sample metadata from memory. After a restart, the inventory stays empty until the next enabled assembly. The next save removes any legacy inventory from `telemetry.lastAssemble`. A cache of up to 1,024 entries reuses byte counts for unchanged tool definitions.
+- **Separate profiles**: desktop keeps its existing file. Web and other profiles get their own [state files](#configuration). Before writing, the gateway checks for external edits and merges local changes.
+- **Structured results**: `plugin_call` still prefixes strings with the gateway header. For objects and arrays, it returns the original value in `result` alongside `header` and call metadata. The renderer puts the header before image, audio, resource, and text blocks, whether returned as an array or in `result.content`.
+- **Write requests**: all seven POST routes check the request's origin and content type. See [HTTP API](#http-api) for accepted headers.
+
+## Discovery and Management
 
 1. **Three Separated Collections (Never Mixed)**
    - **Running Plugins (`runningFibers`)**: read-only scan of `ctx.registry.values()` — never mutates `ctx.registry` and never wraps/monkey-patches `ctx.tools.register`; refreshed on every discovery query so uninstall/reload reflects immediately.
@@ -59,7 +68,13 @@ Lightweight unified plugin gateway for **DeepSeek Harness (DSH)** — expose big
 - **Fixed Gateway Tools (`plugin_inspect`, `plugin_call`)**: registered with the native DSH `output { schema, render }` contract (no runtime import of `@deepseek-ai/dsh-tools`). Output schemas avoid `anyOf` (use `oneOf` / plain `object` only, because `assertSupportedJsonSchema` rejects `anyOf`).
   - `plugin_inspect`: live per-agent (`exec.agent`) lookup; computes a live `schemaVersion` from the current `definition.parameters` on every call.
   - `plugin_call`: rejects `off` / unknown / unmanaged plugins; validates live `schemaVersion` and strict argument schema BEFORE execution; executes exclusively via `ctx.tools.execute(...)` and only forwards `parent` when `exec?.parent !== undefined`.
-- **Web Routes** attach via `ctx.get?.('webServer')` (never direct `ctx.webServer`, because cordis throws when the service is not injected):
+- **Web routes** attach via `ctx.get?.('webServer')` so Cordis can safely handle an optional web server.
+
+## HTTP API
+
+GET routes remain available for inspection. For POST requests, the gateway checks `Origin`, falling back to `Referer` only when `Origin` is absent. It accepts HTTP or HTTPS on `127.0.0.1`, `localhost`, or `[::1]` with an optional port, plus `dsh-app://`, `app://`, and `file://`. Other origins return `403 FORBIDDEN_ORIGIN`.
+
+When present, `Content-Type` must specify `application/json` or the gateway returns `415 UNSUPPORTED_CONTENT_TYPE`. Local `curl` requests can omit `Origin` and `Referer`. Use `-H 'Content-Type: application/json'` for a JSON body, or omit the content type for an empty POST.
 
 ```
 GET  /plugin-gateway/api/state
@@ -120,9 +135,9 @@ If you edit `~/.dsh/profiles/desktop/package.json` manually:
 1. Copy this folder into e.g. `<DSH_HOME>/plugins/dsh-plugin-gateway`.
 2. Add `"dsh-plugin-gateway": "link:<absolute path with forward slashes>"` under `dependencies`, and append `"dsh-plugin-gateway"` to `dsh.profile.bundles`.
 3. Create a directory junction/symlink at `~/.dsh/profiles/desktop/node_modules/dsh-plugin-gateway` pointing to the plugin folder.
-4. Restart DSH and verify `GET http://127.0.0.1:<gui-port>/plugin-gateway/api/state` returns `version: "0.3.0"` and the sidebar shows **插件网关**.
+4. Restart DSH and verify `GET http://127.0.0.1:<gui-port>/plugin-gateway/api/state` returns `version: "0.3.1"` and the sidebar shows **插件网关**.
 
-> **Windows Warning (`Unexpected token '﻿', "{  "n"... is not valid JSON`)**: Never save `package.json` with Windows PowerShell 5.1 `Set-Content -Encoding UTF8` / `Out-File -Encoding UTF8` or legacy Notepad — they write a UTF-8 BOM (`\uFEFF`) that crashes Node's `JSON.parse()` on DSH boot. If DSH fails to start with that error, run `node install.mjs --fix-bom` or fix it in PowerShell:
+> **Windows warning (`Unexpected token '\uFEFF'`)**: Windows PowerShell 5.1 `Set-Content -Encoding UTF8` / `Out-File -Encoding UTF8` and legacy Notepad can add a UTF-8 BOM that breaks `JSON.parse()` on DSH boot. If DSH fails to start with that error, run `node install.mjs --fix-bom` or fix it in PowerShell:
 > ```powershell
 > $p = "$env:USERPROFILE\.dsh\profiles\desktop\package.json"
 > $txt = [System.IO.File]::ReadAllText($p).TrimStart([char]0xFEFF)
@@ -176,16 +191,25 @@ Sidebar entry **插件网关** with four tabs:
 
 ## Configuration
 
-- **State file**: `~/.dsh/plugin-gateway.json` (`%USERPROFILE%\.dsh\plugin-gateway.json` on Windows). Per-user, not portable between machines. Override with `DSH_PLUGIN_GATEWAY_STATE`.
+`DSH_PLUGIN_GATEWAY_STATE` overrides the state path verbatim. Otherwise the gateway uses `DSH_PROFILE`, then the last directory name in `DSH_PROFILE_DIR`, then `desktop`.
+
+| Profile | State file |
+|---|---|
+| `desktop` (default) | `~/.dsh/plugin-gateway.json` |
+| `web` | `~/.dsh/plugin-gateway.web.json` |
+| Other profiles | `~/.dsh/plugin-gateway.<profile>.json` (characters outside `[a-zA-Z0-9._-]` become `_`) |
+
+If the file's modification time changes since the last read, the gateway reloads the file before applying the local configuration patch or telemetry delta. This check does not lock the file against simultaneous writes.
+
 - **Modes** per plugin: `always` (in context), `on-demand` (gateway-managed, call via `plugin_call`), `off` (hidden and call rejected).
 - **Presets**: `pilot-safe` / `chat-slim` / `passthrough-all` (suggestions for the author's builtin manifests only).
 - **Missing state file** = first-run defaults (`enabled: true`, preset `pilot-safe`).
 - **Corrupt / unparseable state file** → forced `enabled: false` + `loadError`; invalid `managedCustom` entries (including protected tools) are dropped during sanitization.
-- **Environment overrides**: `DSH_PLUGIN_GATEWAY_STATE`, `DSH_PROFILE_DIR` (discovery profile dir, default `~/.dsh/profiles/desktop`), `DSH_MARKET_DIR` (market catalog dir, default `~/.dsh/dsh-market`).
+- **Discovery directories**: `DSH_PROFILE_DIR` (default `~/.dsh/profiles/desktop`) and `DSH_MARKET_DIR` (default `~/.dsh/dsh-market`).
 
 ### Offline recovery (one-key bypass)
 
-1. Edit `~/.dsh/plugin-gateway.json` and set `"enabled": false`.
+1. Edit the active profile's state file above and set `"enabled": false`.
 2. Restart DSH.
 3. Verify `GET /plugin-gateway/api/state` reports `enabled: false` and previously hidden tools are back in the tool list.
 
@@ -206,7 +230,7 @@ Sidebar entry **插件网关** with four tabs:
 
 ## Development & Testing
 
-Requires Node.js >= 20 (developed on Node 24.22.1 with DSH).
+Requires Node.js >= 20 (developed on Node 24.22.1 with DSH). Run `npm test` for all four regression scripts.
 
 ```powershell
 node --check index.js
@@ -218,6 +242,7 @@ node --check lib/discovery.js
 node check-gateway.mjs   # 7 scenarios: output contract, parent rule, multi-provider usage
 node check-v03.mjs       # 10 scenarios: 3-collection discovery, honest attribution, opt-in manage/unmanage, unload refresh, corrupt fail-safe, client smoke
 node check-portable.mjs  # cross-plugin-set portability: fresh state, arbitrary plugin manage, inspect/call, filter, unmanage
+node check-v031.mjs      # memory-only inventory, profile isolation, external edits, rich output, POST guards
 ```
 
 Project layout:
@@ -237,6 +262,7 @@ dsh-plugin-gateway/
 ├── check-gateway.mjs
 ├── check-v03.mjs
 ├── check-portable.mjs
+├── check-v031.mjs
 ├── README.md
 ├── README.zh-CN.md
 ├── CHANGELOG.md

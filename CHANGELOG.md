@@ -5,6 +5,24 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-26
+
+### Changed
+
+- `GET /plugin-gateway/api/discovery` serves the latest `toolInventory` from memory. The next state save removes legacy inventories from `telemetry.lastAssemble`.
+- Assembly reuses tool definition byte counts through a cache capped at 1,024 entries.
+- Desktop keeps `~/.dsh/plugin-gateway.json`; other profiles use `~/.dsh/plugin-gateway.<profile>.json`. `DSH_PLUGIN_GATEWAY_STATE` still overrides the path.
+- `npm test` and CI now run `check-v031.mjs` alongside the three existing suites.
+
+### Fixed
+
+- When the state file's modification time changes, the gateway reloads it and merges the incoming configuration patch or telemetry delta before saving.
+- `plugin_call` preserves structured results and renders image, audio, resource, and text blocks after the gateway header. String results retain their existing format.
+
+### Security
+
+- All POST routes reject untrusted `Origin` or fallback `Referer` headers (403) and non-JSON content types (415). Local requests without origin headers and read-only GET routes remain supported.
+
 ## [0.3.0] - 2026-12-26
 
 ### Added

@@ -34,6 +34,8 @@ export const name = 'dsh-plugin-gateway';
 export const inject = ['tools', 'systemPrompt'];
 
 const echoCache = new Map();
+const estimateMemo = new Map();
+const ESTIMATE_MEMO_CAP = 1024;
 
 const toolNameOf = (x) => (typeof x === 'string' ? x : x?.name || x?.toolName || '');
 
@@ -43,6 +45,30 @@ function estimateBytes(v) {
   } catch {
     return 0;
   }
+}
+
+function estimateToolBytes(tool) {
+  const name = toolNameOf(tool);
+  if (!name || !tool || typeof tool !== 'object') return estimateBytes(tool);
+  let fingerprint;
+  try {
+    // Descriptions and flags also contribute to the measured JSON size.
+    fingerprint = computeSchemaVersion(tool);
+  } catch {
+    return estimateBytes(tool);
+  }
+  const key = `${name}|${fingerprint}`;
+  const hit = estimateMemo.get(key);
+  if (hit !== undefined) return hit;
+  const bytes = estimateBytes(tool);
+  estimateMemo.set(key, bytes);
+  if (estimateMemo.size > ESTIMATE_MEMO_CAP) estimateMemo.delete(estimateMemo.keys().next().value);
+  return bytes;
+}
+
+function toolListBytes(tools, sizes) {
+  // Compact JSON adds two brackets and one comma between consecutive items.
+  return tools.reduce((sum, item) => sum + sizes.get(item), 2 + Math.max(0, tools.length - 1));
 }
 
 function liveDef(ctx, toolName, agent) {
@@ -66,12 +92,45 @@ function renderTextBlocks(_args, value) {
   return [{ type: 'text', text: outputText(value) }];
 }
 
+function renderCallBlocks(_args, value) {
+  if (typeof value?.header !== 'string') return renderTextBlocks(_args, value);
+  const { header, result } = value;
+  const blocks = Array.isArray(result) ? result : result?.content;
+  if (Array.isArray(blocks) && blocks.length && blocks.every((block) => typeof block?.type === 'string')) {
+    return [{ type: 'text', text: header }, ...blocks];
+  }
+  return [{ type: 'text', text: `${header}\n${outputText(result)}` }];
+}
+
 function sendJson(res, status, payload) {
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'no-store',
   });
   res.end(JSON.stringify(payload));
+}
+
+function trustedLocalOrigin(origin) {
+  return /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(origin)
+    || /^(?:dsh-app|app|file):\/\//i.test(origin);
+}
+
+function guardWriteRequest(req, res) {
+  const headers = req?.headers || {};
+  const origin = headers.origin ?? headers.Origin;
+  const referer = headers.referer ?? headers.referrer ?? headers.Referer;
+  // A Referer can include a path, query or fragment; an Origin cannot.
+  const source = origin ?? referer?.replace(/^([a-z-]+:\/\/[^/?#]*)[/?#].*$/i, '$1');
+  if (source !== undefined && !trustedLocalOrigin(source)) {
+    sendJson(res, 403, { ok: false, error: 'FORBIDDEN_ORIGIN' });
+    return false;
+  }
+  const contentType = headers['content-type'] ?? headers['Content-Type'];
+  if (contentType !== undefined && !/^application\/json\s*(?:;|$)/i.test(String(contentType).trim())) {
+    sendJson(res, 415, { ok: false, error: 'UNSUPPORTED_CONTENT_TYPE' });
+    return false;
+  }
+  return true;
 }
 
 async function readJsonBody(req) {
@@ -162,6 +221,14 @@ export function apply(ctx) {
 
   // In-memory manual market catalog cache (NEVER auto-populated at startup or persisted to state JSON)
   let lastMarketCache = null;
+  // Latest tool inventory is intentionally memory-only; persisted config remains slim.
+  let lastToolInventory = {
+    toolInventory: [],
+    sampledScope: null,
+    sampledAt: null,
+    sampledPhase: 'pre-filter',
+    sampledConfigVersion: null,
+  };
 
   const scopeText = (context) => {
     const candidates = [
@@ -190,12 +257,10 @@ export function apply(ctx) {
       managedModes,
     });
 
-    const last = state.telemetry?.lastAssemble || null;
-    const rawInventory = Array.isArray(last?.toolInventory) ? last.toolInventory : [];
     const unmanagedCandidates = buildUnmanagedCandidates({
       installedPackages: installed.items,
       runningFibers: running.items,
-      toolInventory: rawInventory,
+      toolInventory: lastToolInventory.toolInventory,
     });
 
     return {
@@ -213,11 +278,7 @@ export function apply(ctx) {
       dependenciesCount: installed.dependenciesCount,
       installedPackages: installed.items,
       unmanagedCandidates,
-      toolInventory: rawInventory,
-      sampledScope: last?.scope ?? null,
-      sampledAt: last?.at ?? null,
-      sampledPhase: last?.phase ?? 'pre-filter',
-      sampledConfigVersion: last?.configVersion ?? null,
+      ...lastToolInventory,
       managedCustom: state.managedCustom || {},
       marketMeta: lastMarketCache
         ? {
@@ -261,6 +322,7 @@ export function apply(ctx) {
 
     const manifests = listManifests();
     const originalCount = assembled.tools.length;
+    const sizes = new Map(assembled.tools.map((item) => [item, estimateToolBytes(item)]));
     const removed = [];
     const filtered = assembled.tools.filter((item) => {
       const tName = toolNameOf(item);
@@ -293,7 +355,7 @@ export function apply(ctx) {
       if (!m) continue;
       const row = byPlugin[m.plugin];
       row.registered += 1;
-      row.schemaBytes += estimateBytes(item);
+      row.schemaBytes += sizes.get(item);
       const ro = classifyReadOnly(item, m);
       if (ro === 'read-only') row.readOnlyRegistered += 1;
       else if (ro === 'write') row.writeRegistered += 1;
@@ -311,7 +373,7 @@ export function apply(ctx) {
     const topTools = assembled.tools
       .map((item) => {
         const tName = toolNameOf(item);
-        return { name: tName || '(unnamed)', bytes: estimateBytes(item), managed: pluginOf.has(tName) };
+        return { name: tName || '(unnamed)', bytes: sizes.get(item), managed: pluginOf.has(tName) };
       })
       .sort((a, b) => b.bytes - a.bytes)
       .slice(0, 12);
@@ -325,6 +387,7 @@ export function apply(ctx) {
       managedModes: Object.fromEntries(manifests.map((m) => [m.plugin, modeFor(m.plugin)])),
     });
     const toolInventory = analyzeObservedTools(assembled.tools, {
+      sizes,
       manifests,
       runningFibers: running.items,
       installedPackages: installed.items,
@@ -333,9 +396,16 @@ export function apply(ctx) {
       sampledAt,
     });
 
-    const beforeBytes = estimateBytes(assembled.tools);
-    const afterBytes = estimateBytes(filtered);
+    const beforeBytes = toolListBytes(assembled.tools, sizes);
+    const afterBytes = toolListBytes(filtered, sizes);
     const savedBytes = Math.max(0, beforeBytes - afterBytes);
+    lastToolInventory = {
+      toolInventory,
+      sampledScope: scope,
+      sampledAt,
+      sampledPhase: 'pre-filter',
+      sampledConfigVersion: state.configVersion,
+    };
     recordAssemble({
       originalCount,
       filteredCount: filtered.length,
@@ -347,7 +417,6 @@ export function apply(ctx) {
       configVersion: state.configVersion,
       byPlugin,
       topTools,
-      toolInventory,
       at: sampledAt,
     });
 
@@ -461,7 +530,7 @@ export function apply(ctx) {
     },
     output: {
       schema: { oneOf: [{ type: 'string' }, { type: 'object', additionalProperties: true }] },
-      render: renderTextBlocks,
+      render: renderCallBlocks,
     },
     async execute(args = {}, exec) {
       loadState();
@@ -532,7 +601,25 @@ export function apply(ctx) {
       try {
         const result = await ctx.tools.execute(execPayload);
         recordCall('ok');
-        return `[plugin_call -> ${plugin}/${actionId} (${resolved.toolName}) @v:${currentVersion}]\n${outputText(result)}`;
+        const tag = `[plugin_call -> ${plugin}/${actionId} (${resolved.toolName}) @v:${currentVersion}]`;
+        if (typeof result === 'string') return `${tag}\n${result}`;
+        if (result && typeof result === 'object') {
+          const wrapped = {
+            ok: true,
+            plugin,
+            actionId,
+            toolName: resolved.toolName,
+            schemaVersion: currentVersion,
+            header: tag,
+            result,
+          };
+          Object.defineProperty(wrapped, 'toString', {
+            value: () => `${tag}\n${outputText(result)}`,
+            enumerable: false,
+          });
+          return wrapped;
+        }
+        return `${tag}\n${outputText(result)}`;
       } catch (error) {
         recordCall('rejected');
         return { ok: false, error: String(error?.message || error) };
@@ -592,6 +679,7 @@ export function apply(ctx) {
         sendJson(res, 200, getDiscovery());
         return;
       }
+      if (req.method === 'POST' && !guardWriteRequest(req, res)) return;
       if (req.method === 'POST' && urlPath.endsWith('/discovery/market-refresh')) {
         const body = await readJsonBody(req);
         const out = refreshDiscovery({

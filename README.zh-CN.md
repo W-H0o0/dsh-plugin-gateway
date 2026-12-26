@@ -4,7 +4,7 @@
 
 面向 **DeepSeek Harness（DSH）** 的轻量级统一插件网关——将体量庞大的插件工具 Schema 改为**按需展开**，通过宿主正规工具执行管道调用，并提供**只读自动盘点 + 手动确认纳管**能力，在不破坏前缀缓存的前提下给上下文瘦身。
 
-![version](https://img.shields.io/badge/version-0.3.0-blue)
+![version](https://img.shields.io/badge/version-0.3.1-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![node](https://img.shields.io/badge/node-%3E%3D20-339933)
 ![dsh](https://img.shields.io/badge/DSH-web%20profile-7c3aed)
@@ -18,6 +18,15 @@
 - **硬保护红线**：核心工具（`pwsh`、`ops_bash`、`read`/`write`/`edit`/`glob`/`grep`、`memory_search`/`memory_write`、`send_meme`、`schedule_*` 等）、网关自身（`plugin_inspect`/`plugin_call`）以及 `mcp__*` 均受硬保护，不可误收。
 - **故障安全兜底**：状态文件损坏或无法解析时自动强制 `enabled: false`（直通还原）并显示 `loadError`。
 - **零运行时依赖**：纯原生 ESM，无需 `npm install`，无需构建步骤。
+
+## v0.3.1 更新
+
+- **状态文件瘦身**：`GET /plugin-gateway/api/discovery` 从内存返回最近一次过滤前的 `toolInventory` 及其采样信息。重启后，工具清单会保持为空，直到网关启用并完成新一轮采样。旧版 `telemetry.lastAssemble` 中的工具清单会在下次保存时移除。工具定义未变时可复用字节数，缓存上限为 1,024 条。
+- **按 profile 隔离状态**：`desktop` 沿用原文件，`web` 和其他 profile 各自保存配置与统计数据。写入前会检查文件修改时间，详见下方的[状态文件与离线恢复](#状态文件与离线恢复)。
+- **保留结构化结果和富媒体**：`plugin_call` 仍在字符串前添加调用标头。若工具返回对象或数组，原值保存在 `result`，调用标头保存在 `header`。渲染时先显示标头，再原样输出数组或 `result.content` 中的图片、音频、资源和文本块。
+- **写请求校验**：所有 POST 接口均检查请求来源和内容类型。GET 接口仍可直接查询状态、基线和工具清单。
+
+POST 请求优先检查 `Origin`，缺失时才检查 `Referer`。允许使用 HTTP 或 HTTPS 的 `127.0.0.1`、`localhost`、`[::1]`（可带端口），以及 `dsh-app://`、`app://` 和 `file://`。其他来源返回 `403 FORBIDDEN_ORIGIN`。若指定 `Content-Type`，须使用 `application/json`，否则返回 `415 UNSUPPORTED_CONTENT_TYPE`。本机 `curl` 可省略来源头；发送 JSON 时请加 `-H 'Content-Type: application/json'`，空请求体可省略内容类型。
 
 ---
 
@@ -67,9 +76,9 @@ node install.mjs --fix-bom             # 仅修复 profile package.json 的 UTF-
 1. 将插件目录放到例如 `<DSH_HOME>/plugins/dsh-plugin-gateway`；
 2. 在 `dependencies` 加入 `"dsh-plugin-gateway": "link:<使用正斜杠的绝对路径>"`，并在 `dsh.profile.bundles` 末尾追加 `"dsh-plugin-gateway"`；
 3. 在 `~/.dsh/profiles/desktop/node_modules/dsh-plugin-gateway` 创建指向插件目录的目录联接（Windows junction / macOS & Linux symlink）；
-4. 重启 DSH，左侧栏出现 **插件网关**，且 `GET http://127.0.0.1:<gui-port>/plugin-gateway/api/state` 返回 `version: "0.3.0"` 即成功。
+4. 重启 DSH，左侧栏出现 **插件网关**，且 `GET http://127.0.0.1:<gui-port>/plugin-gateway/api/state` 返回 `version: "0.3.1"` 即成功。
 
-> **⚠️ Windows 常见启动报错排障：`Unexpected token '﻿', "{\n  "n"... is not valid JSON`**
+> **Windows 常见启动报错排障：`Unexpected token '\uFEFF'`**
 > 原因是在 Windows 上使用 **PowerShell 5.1 的 `Set-Content -Encoding UTF8` / `Out-File -Encoding UTF8`** 或旧版自带记事本编辑 `package.json`，被强行写入了 **UTF-8 BOM 头（`\uFEFF`）**，导致 Node.js `JSON.parse()` 崩溃。
 >
 > **3 秒修复**：在插件目录运行 `node install.mjs --fix-bom`，或在 PowerShell 中直接执行：
@@ -95,10 +104,21 @@ node install.mjs --fix-bom             # 仅修复 profile package.json 的 UTF-
 
 ---
 
-## 离线一键直通恢复
+## 状态文件与离线恢复
+
+若已设置 `DSH_PLUGIN_GATEWAY_STATE`，网关直接使用指定路径。否则依次取 `DSH_PROFILE`、`DSH_PROFILE_DIR` 的末级目录名，均未设置时默认为 `desktop`。
+
+| Profile | 状态文件 |
+|---|---|
+| `desktop`（默认） | `~/.dsh/plugin-gateway.json` |
+| `web` | `~/.dsh/plugin-gateway.web.json` |
+| 其他名称 | `~/.dsh/plugin-gateway.<profile>.json`（将 `[a-zA-Z0-9._-]` 以外的字符替换为 `_`） |
+
+若文件修改时间与上次读取时不同，网关会先重新读取文件，再合并本次配置改动或统计增量。这项检查不对文件加锁，无法排除多个进程同时写入的情况。
 
 即使不进界面，也可以随时离线回退：
-1. 打开 `~/.dsh/plugin-gateway.json`（Windows 为 `%USERPROFILE%\.dsh\plugin-gateway.json`），将 `"enabled"` 改为 `false`（注意保存为无 BOM UTF-8）；
+
+1. 打开当前 profile 对应的状态文件，将 `"enabled"` 改为 `false`（注意保存为无 BOM UTF-8）；
 2. 重启 DSH；
 3. 确认面板与 `/plugin-gateway/api/state` 显示 `enabled: false`，所有工具已恢复原样暴露。
 
@@ -112,6 +132,7 @@ npm test
 node check-gateway.mjs   # 7 项核心管道与缓存/权限回归
 node check-v03.mjs       # 10 项 v0.3.0 自动盘点、归属证据、手动纳管与客户端沙箱回归
 node check-portable.mjs  # 跨机可移植性回归
+node check-v031.mjs      # 内存清单、profile 隔离、外部修改合并、富媒体渲染及 POST 请求校验
 ```
 
 ## 开源许可
