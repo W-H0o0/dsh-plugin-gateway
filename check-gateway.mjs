@@ -144,12 +144,12 @@ assert.equal(pipeline.executions, 0);
 // 6. Read-only & write actions execute strictly through ctx.tools.execute pipeline + parent forwarding rules
 updateConfig({ plugins: { 'dsh-labnana': 'on-demand' } });
 const readOut = await call.execute({ plugin: 'dsh-labnana', actionId: 'labnana_estimate_credits', schemaVersion: labVer, arguments: {} }, { agent: 'owner', callId: 'c2' });
-assert(String(readOut).includes('[plugin_call -> dsh-labnana/labnana_estimate_credits (labnana_estimate_credits) @v:'));
+assert(String(readOut?.header ?? JSON.stringify(readOut)).includes('[plugin_call -> dsh-labnana/labnana_estimate_credits (labnana_estimate_credits) @v:'));
 assert.equal('parent' in pipeline.execReqs[0], false, 'native call must NOT fabricate parent');
 
 const writeVer = computeSchemaVersion(defs.get('labnana_generate_image').parameters);
 const writeOut = await call.execute({ plugin: 'dsh-labnana', actionId: 'labnana_generate_image', schemaVersion: writeVer, arguments: { prompt: 'cat' } }, { agent: 'owner', callId: 'c3', parent: 'outer-ptc' });
-assert(String(writeOut).includes('labnana_generate_image'));
+assert(JSON.stringify(writeOut).includes('labnana_generate_image'));
 assert.equal(pipeline.execReqs[1].parent, 'outer-ptc', 'nested call forwards existing exec.parent');
 assert.equal(pipeline.executions, 2);
 assert.equal(directCalls, 2);

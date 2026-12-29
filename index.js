@@ -34,7 +34,6 @@ import { checkUpdate } from './lib/update.js';
 export const name = 'dsh-plugin-gateway';
 export const inject = ['tools', 'systemPrompt'];
 
-const echoCache = new Map();
 const estimateMemo = new Map();
 const ESTIMATE_MEMO_CAP = 1024;
 
@@ -490,7 +489,6 @@ export function apply(ctx) {
         const def = liveDef(ctx, realToolName, exec?.agent);
         if (!def) continue;
         const schemaVersion = computeSchemaVersion(def.parameters);
-        echoCache.set(`${requested}/${realToolName}`, { schemaVersion, parameters: def.parameters });
         const roState = classifyReadOnly(def, manifest);
         actions.push({
           actionId: realToolName,
@@ -614,11 +612,10 @@ export function apply(ctx) {
             header: tag,
             result,
           };
-          Object.defineProperty(wrapped, 'toString', {
-            value: () => `${tag}\n${outputText(result)}`,
-            enumerable: false,
-          });
-          return wrapped;
+          // 2026-12-27: DSH validates tool output as lossless JSON; a hidden (non-enumerable)
+          // toString own-property made every object result fail that check ("value is not lossless JSON").
+          // Round-trip through JSON so the returned object is always a plain lossless snapshot.
+          try { return JSON.parse(JSON.stringify(wrapped)); } catch { return `${tag}\n${outputText(result)}`; }
         }
         return `${tag}\n${outputText(result)}`;
       } catch (error) {

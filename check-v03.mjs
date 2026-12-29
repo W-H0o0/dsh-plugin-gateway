@@ -189,7 +189,7 @@ assert(!out1.tools.some((t) => t.name === 'memory_room_admin'), 'builtin on-dema
 const discRes = await callHttp('GET', '/plugin-gateway/api/discovery');
 assert.equal(discRes.status, 200);
 const disc = discRes.json;
-assert.equal(disc.version, '0.3.3', 'version dynamically read from package.json');
+assert.equal(disc.version, JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version, 'version dynamically read from package.json');
 assert.equal(disc.publicOwnerApiStatus, 'unverified-no-public-api', 'honest owner API status');
 assert.equal(disc.runningFibers.length, 3, 'runningFibers separated');
 assert.equal(disc.installedPackages.length, 5, 'installedPackages includes deps + bundle-only');
@@ -305,7 +305,7 @@ const callOut = await callTool.execute(
   },
   { agent: 'owner', callId: 'c-v03-1' }
 );
-assert(String(callOut).includes('[plugin_call -> dsh-starpost/starpost_send (starpost_send) @v:'));
+assert(String(callOut?.header ?? JSON.stringify(callOut)).includes('[plugin_call -> dsh-starpost/starpost_send (starpost_send) @v:'));
 assert.equal(pipeline.executions, 1);
 
 // 7. Uninstall / reload live update: remove fiber & tool -> discovery and assemble reflect immediately

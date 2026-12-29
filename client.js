@@ -8,6 +8,54 @@ window.__ModuleLoader__.load({
     const PANEL_ID = "plugin-gateway";
     const API = "/plugin-gateway/api";
 
+    // 插件中文名：界面上显示为「中文名（英文包名）」
+    const PLUGIN_ZH = {
+      "dsh-prime-memory": "长期记忆",
+      "dsh-labnana": "Labnana 生图",
+      "dsh-purge-community": "净化社区",
+      "@xiaoso/dsh-workflow-lite": "轻量工作流",
+      "@nanmicoder/dsh-agent-teams": "智能体团队",
+      "dsh-arc-town": "弧梦小镇",
+      "dsh-heart": "心",
+      "breeze-tts-dsh": "语音合成",
+      "dsh-meme": "表情包",
+      "dsh-xingxi": "星汐",
+      "dsh-starpost": "星邮",
+      "dsh-coopanion-link": "姐姐链路",
+      "billion-context": "上下文压缩",
+      "likehub-imagegen-dsh": "likehub 生图",
+      "likehub": "likehub 视频生图",
+      "loomy-image": "loomy 生图",
+      "@deepseek-ai/dsh-base": "基础",
+      "@deepseek-ai/dsh-web-app": "网页应用",
+      "@deepseek-ai/dsh-experimental-auto-review": "自动审查（实验）",
+      "dsh-connect-madao": "码道连接",
+      "dsh-connect-workbuddy": "WorkBuddy 连接",
+      "coopanion-connector-dsh": "桌宠连接",
+      "dshmarket": "插件市场",
+      "qq-agent-presets": "QQ 预设",
+      "qq-mode-console": "QQ 模式控制台",
+      "dsh-turn-trace": "回合花费",
+      "dsh-plugin-wallpaper-engine": "动态壁纸",
+      "dsh-ops": "运维工具",
+      "dsh-mole": "磁盘清理",
+      "ds-harness-remote": "远程访问",
+      "dsh-open-market": "开放市场",
+      "@cup319/dsh-mmpl": "记忆宫殿",
+      "dsh-oh-my-token": "省 Token",
+      "dsh-plugin-save-token": "省 Token（压缩）",
+      "dsh-sidebar-fold": "侧栏折叠",
+      "dsh-help-me-to-ask": "提问引导",
+      "dsh-synapse": "突触工作台",
+      "dsh-room-wake": "客厅唤醒",
+      "ds-bot": "机器人",
+      "dsh-plugin-gateway": "插件网关",
+    };
+    const pluginLabel = (name) => {
+      const zh = PLUGIN_ZH[name];
+      return zh ? zh + "（" + name + "）" : name;
+    };
+
     const CSS = `
 .dsh-gw-page{height:100%;overflow:auto;padding:20px 24px;color:#e5e7eb;background:#0b1020;font:14px/1.55 system-ui,-apple-system,sans-serif;box-sizing:border-box}
 .dsh-gw-wrap{max-width:960px;margin:0 auto}
@@ -228,7 +276,7 @@ window.__ModuleLoader__.load({
           inventoryTable(
             ["包名", "版本规格", "来源", "纳管状态"],
             packages.map((p) => [
-              p.name,
+              pluginLabel(p.name),
               p.spec,
               [p.inBundles && "bundles", p.inDependencies && "deps"].filter(Boolean).join(" + "),
               p.isGatewaySelf
@@ -389,6 +437,11 @@ window.__ModuleLoader__.load({
       const t = (state && state.telemetry) || {};
       const last = t.lastAssemble;
       const rows = (state && Array.isArray(state.pluginRows) && state.pluginRows) || [];
+      const allPackages = (discovery && discovery.installedPackages) || [];
+      const inventoryTools = (discovery && discovery.toolInventory) || [];
+      const unmanagedPlugins = allPackages.filter((p) => p.inBundles && !p.managed);
+      const candidateToolsOf = (name) => inventoryTools.filter((t) => t.candidateOwner === name).length;
+      const unknownOwnerTools = inventoryTools.filter((t) => t.owner === "unknown").length;
       const baseSummary = base
         ? ["raw", "native-deferLoading", "gateway"]
             .map((k) => {
@@ -530,7 +583,7 @@ window.__ModuleLoader__.load({
                   h(
                     "div",
                     null,
-                    h("strong", null, p.plugin),
+                    h("strong", null, pluginLabel(p.plugin)),
                     p.customManaged ? " [手动纳管]" : "",
                     " ",
                     h(
@@ -593,6 +646,44 @@ window.__ModuleLoader__.load({
               )
             )
           ),
+          discovery
+            ? h(
+                "div",
+                { className: "dsh-gw-card" },
+                h(
+                  "div",
+                  { style: { fontWeight: 600, marginBottom: 10 } },
+                  "其他已安装插件（未纳管 · 原样直通）" + unmanagedPlugins.length + " 个"
+                ),
+            h(
+              "div",
+              { className: "dsh-gw-muted", style: { marginBottom: 8 } },
+              "网关只收有模型可见工具、且未受保护的插件；下面这些没纳管，工具表里原样直通。" +
+                (unknownOwnerTools ? "工具归属未识别 " + unknownOwnerTools + " 个，不自动算到任何插件。" : "")
+            ),
+            unmanagedPlugins.map((p) =>
+              h(
+                "div",
+                { key: p.name, className: "dsh-gw-plugin" },
+                h(
+                  "div",
+                  { className: "dsh-gw-row" },
+                  h("strong", null, pluginLabel(p.name)),
+                  h(
+                    "span",
+                    { className: "dsh-gw-muted" },
+                    p.isGatewaySelf
+                      ? "网关自身（保护）"
+                      : "未纳管 · 原样直通" +
+                          (candidateToolsOf(p.name)
+                            ? " · 候选 " + candidateToolsOf(p.name) + " 个工具（可手动确认纳管）"
+                            : "")
+                  )
+                )
+              )
+            )
+            )
+              : null,
           h(Discovery, {
             data: discovery,
             error: discoveryError,

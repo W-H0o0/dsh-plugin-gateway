@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-gateway",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "type": "module",
   "license": "MIT",
   "description": "Lightweight unified plugin gateway for DSH enabling on-demand tool inspection, execution, and read-only plugin discovery with manual opt-in management.",
@@ -16,13 +16,15 @@
     "cordis.patch.yml",
     "install.mjs",
     "lib",
+    "bench",
     "README.md",
     "README.zh-CN.md",
     "CHANGELOG.md",
     "LICENSE"
   ],
   "scripts": {
-    "test": "node check-gateway.mjs && node check-v03.mjs && node check-portable.mjs && node check-v031.mjs && node check-v032.mjs",
+    "test": "node check-gateway.mjs && node check-v03.mjs && node check-portable.mjs && node check-v031.mjs && node check-v032.mjs && node check-v040-schema.mjs",
+    "bench": "node bench/bench-tasks.mjs --repo=.",
     "install:dsh": "node install.mjs",
     "uninstall:dsh": "node install.mjs --uninstall"
   },

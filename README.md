@@ -4,7 +4,7 @@ English | [简体中文](./README.zh-CN.md)
 
 Lightweight unified plugin gateway for **DeepSeek Harness (DSH)** — expose big plugin tool schemas on demand, call them through the host tool pipeline, and discover installed / running plugins read-only.
 
-![version](https://img.shields.io/badge/version-0.3.3-blue)
+![version](https://img.shields.io/badge/version-0.4.0-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![node](https://img.shields.io/badge/node-%3E%3D20-339933)
 ![dsh](https://img.shields.io/badge/DSH-web%20profile-7c3aed)
@@ -12,6 +12,7 @@ Lightweight unified plugin gateway for **DeepSeek Harness (DSH)** — expose big
 ## Table of Contents
 
 - [Highlights](#highlights)
+- [What's New in v0.4.0](#whats-new-in-v040)
 - [What's New in v0.3.3](#whats-new-in-v033)
 - [What's New in v0.3.2](#whats-new-in-v032)
 - [What's New in v0.3.1](#whats-new-in-v031)
@@ -39,6 +40,12 @@ Lightweight unified plugin gateway for **DeepSeek Harness (DSH)** — expose big
 - **Hard protection**: core / gateway / MCP / schedule tools can never be managed away.
 - **Fail-safe state**: a corrupt or unparseable state file forces the gateway `enabled: false` with `loadError` instead of silently enabling.
 - **Zero runtime dependencies**: plain ESM, no `node_modules`, no build step.
+
+## What's New in v0.4.0
+
+- `plugin_call` now validates the JSON Schema subset used by DSH, including nested objects, type arrays, `const`, `enum`, `anyOf` / `oneOf` / `allOf`, patterns, and array limits, without injecting defaults.
+- Added the task-level acceptance bench. It measures raw versus gateway success rate, observed protocol calls (`plugin_inspect` / `plugin_call`), live gateway tool schemas, schema mismatch and invalid-argument side effects, mode switching, and evidence produced by a real `system-prompt/assemble` invocation.
+- The bench accepts `--repo`, `--samples`, `--round-budget`, `--usage-file`, and `--prod-state`. Provider usage is never fabricated; `netSavings` is the measured raw-minus-gateway `input + output` difference. The `native-deferLoading` slot is explicitly marked `unmeasured` until a real sample is supplied.
 
 ## What's New in v0.3.3
 
@@ -148,7 +155,7 @@ If you edit `~/.dsh/profiles/desktop/package.json` manually:
 1. Copy this folder into e.g. `<DSH_HOME>/plugins/dsh-plugin-gateway`.
 2. Add `"dsh-plugin-gateway": "link:<absolute path with forward slashes>"` under `dependencies`, and append `"dsh-plugin-gateway"` to `dsh.profile.bundles`.
 3. Create a directory junction/symlink at `~/.dsh/profiles/desktop/node_modules/dsh-plugin-gateway` pointing to the plugin folder.
-4. Restart DSH and verify `GET http://127.0.0.1:<gui-port>/plugin-gateway/api/state` returns `version: "0.3.3"` and the sidebar shows **插件网关**.
+4. Restart DSH and verify `GET http://127.0.0.1:<gui-port>/plugin-gateway/api/state` returns `version: "0.4.0"` and the sidebar shows **插件网关**.
 
 > **Windows warning (`Unexpected token '\uFEFF'`)**: Windows PowerShell 5.1 `Set-Content -Encoding UTF8` / `Out-File -Encoding UTF8` and legacy Notepad can add a UTF-8 BOM that breaks `JSON.parse()` on DSH boot. If DSH fails to start with that error, run `node install.mjs --fix-bom` or fix it in PowerShell:
 > ```powershell
@@ -243,7 +250,7 @@ If the file's modification time changes since the last read, the gateway reloads
 
 ## Development & Testing
 
-Requires Node.js >= 20 (developed on Node 24.22.1 with DSH). Run `npm test` for all four regression scripts.
+Requires Node.js >= 20 (developed on Node 24.22.1 with DSH). Run `npm test` for all regression scripts.
 
 ```powershell
 node --check index.js
@@ -252,10 +259,19 @@ node --check lib/config.js
 node --check lib/registry.js
 node --check lib/schema.js
 node --check lib/discovery.js
+node --check lib/update.js
+node --check bench/bench-tasks.mjs
 node check-gateway.mjs   # 7 scenarios: output contract, parent rule, multi-provider usage
 node check-v03.mjs       # 10 scenarios: 3-collection discovery, honest attribution, opt-in manage/unmanage, unload refresh, corrupt fail-safe, client smoke
 node check-portable.mjs  # cross-plugin-set portability: fresh state, arbitrary plugin manage, inspect/call, filter, unmanage
 node check-v031.mjs      # memory-only inventory, profile isolation, external edits, rich output, POST guards
+node check-v032.mjs      # update check, cache TTL, force refresh, failures, opt-out
+node check-v040-schema.mjs # JSON Schema validation and plugin_call side-effect cases
+
+# Task acceptance bench; it uses local deterministic fixtures and never calls a remote model.
+node bench/bench-tasks.mjs --repo="$PWD" --samples=5
+# Add measured provider usage only when you have it:
+node bench/bench-tasks.mjs --repo="$PWD" --usage-file=usage.json --assert
 ```
 
 Project layout:
@@ -267,15 +283,20 @@ dsh-plugin-gateway/
 ├── cordis.patch.yml         # DSH bundle patch (inserts plugin-gateway)
 ├── install.mjs              # BOM-free DSH profile installer / uninstaller / BOM fixer
 ├── package.json
+├── bench/
+│   └── bench-tasks.mjs     # deterministic task-level acceptance bench
 ├── lib/
 │   ├── config.js            # state file validation, telemetry, managePlugin
 │   ├── registry.js          # manifests, presets, protection list, validation
 │   ├── schema.js            # schemaVersion fingerprint + strict argument validation
-│   └── discovery.js         # read-only fiber / package / market scanning
+│   ├── discovery.js         # read-only fiber / package / market scanning
+│   └── update.js            # update check and release metadata
 ├── check-gateway.mjs
 ├── check-v03.mjs
 ├── check-portable.mjs
 ├── check-v031.mjs
+├── check-v032.mjs
+├── check-v040-schema.mjs
 ├── README.md
 ├── README.zh-CN.md
 ├── CHANGELOG.md
@@ -288,7 +309,7 @@ dsh-plugin-gateway/
 
 - Tool ownership attribution has no verified public API (`unverified-no-public-api`); candidate ownership is a clue only.
 - The market catalog is only displayed, never installed.
-- Same-task baseline comparison between `raw` / `native-deferLoading` / `gateway` is not yet collected in real environments — only `gateway` samples exist.
+- The local task bench measures protocol-call rounds and deterministic plugin behavior. It cannot invent provider billing usage; pass a measured usage file to evaluate `netSavings`. Real `native-deferLoading` usage remains `unmeasured` until the host supplies that bucket.
 - Panel mounting has been verified only through syntactic/behavioral tests (client smoke test) in a headless environment.
 - No second real machine has been tested yet; portability is covered by `check-portable.mjs` with a synthetic foreign plugin set.
 

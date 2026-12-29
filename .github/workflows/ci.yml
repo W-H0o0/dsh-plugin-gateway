@@ -61,6 +61,7 @@ jobs:
           node --check check-portable.mjs
           node --check check-v031.mjs
           node --check check-v032.mjs
+          node --check check-v040-schema.mjs
 
       - name: Run checks
         run: |
@@ -69,3 +70,4 @@ jobs:
           node check-portable.mjs
           node check-v031.mjs
           node check-v032.mjs
+          node check-v040-schema.mjs

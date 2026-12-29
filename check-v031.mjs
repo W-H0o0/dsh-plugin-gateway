@@ -168,7 +168,7 @@ const structured = await invoke();
 assert.deepEqual(structured.result, inner);
 assert.equal(structured.header, tag);
 const readable = `${tag}\n${JSON.stringify(inner, null, 2)}`;
-assert.equal(String(structured), readable);
+assert.equal(`${structured.header}\n${JSON.stringify(structured.result, null, 2)}`, readable);
 assert.deepEqual(call.output.render({}, structured), [text(readable)]);
 const blocks = [
   { type: 'image', data: 'abc', mimeType: 'image/png' },

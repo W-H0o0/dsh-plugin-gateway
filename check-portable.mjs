@@ -67,7 +67,7 @@ const ins = await defs.get('plugin_inspect').execute({ plugin: 'acme-suite' });
 assert(ins.ok === true); assert(ins.actions.length === 2);
 const alpha = ins.actions.find(a => a.actionId === 'acme_alpha');
 const callRes = await defs.get('plugin_call').execute({ plugin: 'acme-suite', actionId: 'acme_alpha', schemaVersion: alpha.schemaVersion, arguments: { x: 'hi' } });
-const cr = String(callRes);
+const cr = JSON.stringify(callRes);
 assert(cr.includes('acme_alpha') && cr.includes('executed'), 'plugin_call executes unrelated plugin tool: ' + cr.slice(0, 200));
 
 // D. Unknown/absent builtin plugins stay inert

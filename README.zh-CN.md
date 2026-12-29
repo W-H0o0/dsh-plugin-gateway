@@ -4,7 +4,7 @@
 
 面向 **DeepSeek Harness（DSH）** 的轻量级统一插件网关——将体量庞大的插件工具 Schema 改为**按需展开**，通过宿主正规工具执行管道调用，并提供**只读自动盘点 + 手动确认纳管**能力，在不破坏前缀缓存的前提下给上下文瘦身。
 
-![version](https://img.shields.io/badge/version-0.3.3-blue)
+![version](https://img.shields.io/badge/version-0.4.0-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![node](https://img.shields.io/badge/node-%3E%3D20-339933)
 ![dsh](https://img.shields.io/badge/DSH-web%20profile-7c3aed)
@@ -18,6 +18,12 @@
 - **硬保护红线**：核心工具（`pwsh`、`ops_bash`、`read`/`write`/`edit`/`glob`/`grep`、`memory_search`/`memory_write`、`send_meme`、`schedule_*` 等）、网关自身（`plugin_inspect`/`plugin_call`）以及 `mcp__*` 均受硬保护，不可误收。
 - **故障安全兜底**：状态文件损坏或无法解析时自动强制 `enabled: false`（直通还原）并显示 `loadError`。
 - **零运行时依赖**：纯原生 ESM，无需 `npm install`，无需构建步骤。
+
+## v0.4.0 更新
+
+- `plugin_call` 现在覆盖 DSH 使用的 JSON Schema 子集：嵌套对象、类型数组、`const`、`enum`、`anyOf` / `oneOf` / `allOf`、正则和数组限制；校验不注入默认值，也不会产生副作用。
+- 增加任务级验收 bench：对比 raw 与 gateway 的成功率，记录实际观察到的协议调用轮次（`plugin_inspect` / `plugin_call`），读取真实网关工具 schema，并真正触发一次 `system-prompt/assemble` 检查状态解释证据、模式切换和零副作用错误路径。
+- bench 支持 `--repo`、`--samples`、`--round-budget`、`--usage-file`、`--prod-state`。供应商用量不会被臆造；`netSavings` 是实测 `raw - gateway` 的 `input + output` 差值。没有真实样本时，`native-deferLoading` 明确显示为 `unmeasured`。
 
 ## v0.3.3 更新
 
@@ -86,7 +92,7 @@ node install.mjs --fix-bom             # 仅修复 profile package.json 的 UTF-
 1. 将插件目录放到例如 `<DSH_HOME>/plugins/dsh-plugin-gateway`；
 2. 在 `dependencies` 加入 `"dsh-plugin-gateway": "link:<使用正斜杠的绝对路径>"`，并在 `dsh.profile.bundles` 末尾追加 `"dsh-plugin-gateway"`；
 3. 在 `~/.dsh/profiles/desktop/node_modules/dsh-plugin-gateway` 创建指向插件目录的目录联接（Windows junction / macOS & Linux symlink）；
-4. 重启 DSH，左侧栏出现 **插件网关**，且 `GET http://127.0.0.1:<gui-port>/plugin-gateway/api/state` 返回 `version: "0.3.3"` 即成功。
+4. 重启 DSH，左侧栏出现 **插件网关**，且 `GET http://127.0.0.1:<gui-port>/plugin-gateway/api/state` 返回 `version: "0.4.0"` 即成功。
 
 > **Windows 常见启动报错排障：`Unexpected token '\uFEFF'`**
 > 原因是在 Windows 上使用 **PowerShell 5.1 的 `Set-Content -Encoding UTF8` / `Out-File -Encoding UTF8`** 或旧版自带记事本编辑 `package.json`，被强行写入了 **UTF-8 BOM 头（`\uFEFF`）**，导致 Node.js `JSON.parse()` 崩溃。
@@ -143,7 +149,18 @@ node check-gateway.mjs   # 7 项核心管道与缓存/权限回归
 node check-v03.mjs       # 10 项 v0.3.0 自动盘点、归属证据、手动纳管与客户端沙箱回归
 node check-portable.mjs  # 跨机可移植性回归
 node check-v031.mjs      # 内存清单、profile 隔离、外部修改合并、富媒体渲染及 POST 请求校验
+node check-v032.mjs      # 更新检查、缓存 TTL、强制刷新、失败和禁用开关
+node check-v040-schema.mjs # JSON Schema 校验与 plugin_call 零副作用场景
+node --check lib/update.js
+node --check bench/bench-tasks.mjs
+
+# 任务验收 bench：本地确定性夹具，不调用远程模型
+node bench/bench-tasks.mjs --repo="$PWD" --samples=5
+# 只有拿到供应商实测用量后才添加：
+node bench/bench-tasks.mjs --repo="$PWD" --usage-file=usage.json --assert
 ```
+
+bench 输出的 `roundsKind: "protocol"` 代表观察到的工具协议调用数，不冒充模型真实轮次；`netSavings` 只使用提供的实测 input/output 用量。
 
 ## 开源许可
 

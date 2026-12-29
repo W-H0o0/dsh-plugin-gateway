@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.4.0] - 2026-12-28
+
+### Changed
+
+- The panel now lists every installed plugin bundle: managed plugins keep their three-mode switches, and the remaining bundles appear under "其他已安装插件（未纳管 · 原样直通）" with their visible-tool count. Plugin names display as 中文名（英文包名）.
+- The task acceptance bench now reports observed protocol-call rounds, reads the live gateway tool schemas, includes a catalog-first discovery task, and accepts portable `--repo`, `--usage-file`, and `--prod-state` inputs.
+- Bench `netSavings` is now the measured raw-minus-gateway `input + output` difference. Estimated prompt savings remain a separate schema-size estimate, and missing `native-deferLoading` usage is reported as `unmeasured`.
+
+### Fixed
+
+- plugin_call now validates the full JSON Schema subset used by DSH plugins, including type arrays, const, anyOf, oneOf, allOf, nested required, patterns, and array constraints.
+- Validation remains side-effect free and never injects schema defaults.
+- Removed the unused inspect schema echo cache so live schema lookup has one source of truth.
+
 All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
